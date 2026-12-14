@@ -22,7 +22,7 @@ def _split(node: exp.Expression):
         yield node
 
 
-def describe(sql: str) -> list[str]:
+def describe(sql: str, max_rows: int = 1000) -> list[str]:
     try:
         tree = sqlglot.parse_one(sql, read="duckdb")
     except sqlglot.errors.SqlglotError:
@@ -39,6 +39,6 @@ def describe(sql: str) -> list[str]:
         for o in order.expressions:
             out.append(f"Sorted by {_text(o.this)}, {'high to low' if o.args.get('desc') else 'low to high'}")
     limit = tree.args.get("limit")
-    if limit is not None:
+    if limit is not None and limit.expression.sql() != str(max_rows):   # the guard's own safety cap is not news
         out.append(f"Show at most {limit.expression.sql()} rows")
     return list(dict.fromkeys(out))
