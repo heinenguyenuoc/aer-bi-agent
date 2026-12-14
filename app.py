@@ -14,6 +14,8 @@ import streamlit as st
 
 import ui
 from agent import llm
+from agent.context import SOURCES, filter_text, previous_turns
+from agent import db
 from agent.drift import check, load_dictionary
 from agent.filters import describe
 from agent.pipeline import Agent, load_config
@@ -79,6 +81,7 @@ with st.sidebar:
         model = st.text_input("Model", value=cfg["llm"]["model"] if provider == default_provider
                               else llm.default_model(provider), key=f"model_{provider}",
                               help="Model names change over time: check the provider's model list.")
+    filter_panel = st.container()   # input filters, filled once the database is ready
     filter_box = st.empty()      # filled after the answer, so it always matches the latest query
     st.caption(UI["source_note"])
 
@@ -115,6 +118,10 @@ def show_result(res, key: str) -> None:
         return
     st.caption(f"{len(res.df):,} rows · {res.latency_ms / 1000:.1f}s · {res.attempts} attempt(s) · "
                f"{res.prompt_tokens + res.completion_tokens:,} tokens")
+    if res.used_context:
+        st.caption("Follow-up: the previous question was sent along as context.")
+    if res.used_filters:
+        st.caption(f"Sidebar filters sent with this question: {res.used_filters}")
     used = describe(res.sql)
     st.info("**How I read your question:** " + (" · ".join(used) if used else "no filters, all rows")
             + ". If that is not what you meant, ask again with the year or country spelled out.", icon="🔎")
@@ -137,6 +144,35 @@ def show_result(res, key: str) -> None:
         st.toast("Feedback saved: incorrect")
 
 
+@st.cache_data
+def filter_choices() -> tuple[int, int, list[str]]:
+    con = db.connect(cfg["db_path"])
+    try:
+        lo, hi = con.execute(cfg["coverage_sql"]).fetchone()
+        names = [r[0] for r in con.execute("SELECT country FROM dim_country ORDER BY is_country, country").fetchall()]
+    finally:
+        con.close()
+    return int(lo), int(hi), names
+
+
+def clear_all() -> None:
+    st.session_state["history"] = []
+    for key in ("f_years", "f_countries", "f_sources"):
+        st.session_state.pop(key, None)
+
+
+filters, remember = "", True
+if page == "Ask" and cfg["dataset"] == "owid":
+    lo, hi, names = filter_choices()
+    with filter_panel:
+        st.markdown("**Filters for your next question**")
+        years = st.slider("Years", lo, hi, (lo, hi), key="f_years")
+        countries = st.multiselect("Countries or regions", names, key="f_countries", placeholder="All")
+        sources = st.multiselect("Electricity sources", SOURCES, key="f_sources", placeholder="All")
+        remember = st.checkbox("Remember previous question (for follow-ups)", value=True, key="f_remember")
+        st.button("Clear filters and answers", on_click=clear_all, width="stretch", key="clear_all")
+    filters = filter_text(None if years == (lo, hi) else years, countries, sources)
+
 # ---------------------------------------------------------------- Ask
 if page == "Ask":
     ui.hero(UI["hero_prefix"], UI["hero_highlight"])
@@ -151,7 +187,7 @@ if page == "Ask":
     question = st.chat_input("Ask a question about electricity, energy mix, emissions...") or clicked
 
     if question:
-        asked = len(st.session_state["history"])
+        asked = st.session_state.get("asked", 0)
         if not is_admin() and asked >= MAX_PER_SESSION:
             st.warning(f"This demo allows {MAX_PER_SESSION} questions per session. Reload the page to start a new session.")
         elif not is_admin() and agent.log.count_today() >= MAX_PER_DAY:
@@ -159,9 +195,12 @@ if page == "Ask":
         else:
             loader = st.empty()
             ui.show_loader(loader)
-            result = agent.ask(question)
+            context = previous_turns(st.session_state["history"]) if remember else []
+            result = agent.ask(question, context=context, filters=filters)
+            result.used_context, result.used_filters = bool(context), filters
             loader.empty()
             st.session_state["history"].append((question, result))
+            st.session_state["asked"] = asked + 1
     if st.session_state["history"]:
         last = st.session_state["history"][-1][1]
         with filter_box.container():

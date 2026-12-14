@@ -148,7 +148,8 @@ def pastel_chart(df: pd.DataFrame):
     if is_time:
         chart = base.mark_area(line={"strokeWidth": 3}, point={"filled": True, "size": 60}, opacity=0.45,
                                interpolate="monotone").encode(
-            x=alt.X("x:T", title=None, axis=alt.Axis(labelColor="#6B8299", grid=False, domain=False, ticks=False, format="%Y" if year_axis else None)),
+            x=alt.X("x:T", title=None, axis=alt.Axis(labelColor="#6B8299", grid=False, domain=False, ticks=False, format="%Y" if year_axis else None,
+                                              tickCount="year" if year_axis else alt.Undefined)),
             y=alt.Y("value:Q", axis=value_axis, stack=None), color=color, tooltip=tip)
     else:
         horizontal = len(df) <= 15 and xs.str.len().max() > 12
