@@ -15,6 +15,7 @@ import streamlit as st
 import ui
 from agent import llm
 from agent.drift import check, load_dictionary
+from agent.filters import describe
 from agent.pipeline import Agent, load_config
 
 st.set_page_config(page_title="Energy BI Agent", page_icon="⛽", layout="wide")
@@ -78,6 +79,7 @@ with st.sidebar:
         model = st.text_input("Model", value=cfg["llm"]["model"] if provider == default_provider
                               else llm.default_model(provider), key=f"model_{provider}",
                               help="Model names change over time: check the provider's model list.")
+    filter_box = st.empty()      # filled after the answer, so it always matches the latest query
     st.caption(UI["source_note"])
 
 # ---------------------------------------------------------------- start agent
@@ -113,6 +115,9 @@ def show_result(res, key: str) -> None:
         return
     st.caption(f"{len(res.df):,} rows · {res.latency_ms / 1000:.1f}s · {res.attempts} attempt(s) · "
                f"{res.prompt_tokens + res.completion_tokens:,} tokens")
+    used = describe(res.sql)
+    st.info("**How I read your question:** " + (" · ".join(used) if used else "no filters, all rows")
+            + ". If that is not what you meant, ask again with the year or country spelled out.", icon="🔎")
     df = res.df
     chart = ui.pastel_chart(df)
     if chart is not None:
@@ -157,6 +162,14 @@ if page == "Ask":
             result = agent.ask(question)
             loader.empty()
             st.session_state["history"].append((question, result))
+    if st.session_state["history"]:
+        last = st.session_state["history"][-1][1]
+        with filter_box.container():
+            st.markdown("**Filters in the latest answer**")
+            if last.status == "ok":
+                st.code("\n".join(describe(last.sql)) or "No filters: all rows", language=None, wrap_lines=True)
+            else:
+                st.caption("No query was run for the latest question.")
     for i, (q, res) in reversed(list(enumerate(st.session_state["history"]))):
         with st.chat_message("user", avatar="🙋"):
             st.write(q)

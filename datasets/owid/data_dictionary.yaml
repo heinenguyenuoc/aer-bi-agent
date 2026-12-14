@@ -97,6 +97,7 @@ rules:
   - "Aggregate to the needed grain BEFORE joining fact tables to each other; both fact tables have one row per (country, year)."
   - "NULL means 'not reported'. Add IS NOT NULL on the indicator when ranking, averaging or finding the latest year, so missing values do not win or lose."
   - "Emissions cover electricity generation only. Always name the output column electricity_ghg_... . If the user asks for total, economy-wide, transport or oil-and-gas emissions, reply CANNOT_ANSWER."
+  - "If a year in the question is incomplete or malformed (e.g. '202'), do not guess: reply CANNOT_ANSWER: please give a full four-digit year."
   - "Only country-level data exists. There is no data for provinces, states or cities (e.g. Alberta): reply CANNOT_ANSWER."
   - "Round ratios, shares and per-capita results to 2 decimals when returning them."
   - "If the question cannot be answered from these tables, reply exactly: CANNOT_ANSWER: <short reason>"

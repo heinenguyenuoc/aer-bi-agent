@@ -1,0 +1,44 @@
+"""Describe in plain words which conditions a query applied, read from its SQL (not from the LLM)."""
+import sqlglot
+from sqlglot import exp
+
+
+def _text(node: exp.Expression) -> str:
+    node = node.copy()
+    for col in node.find_all(exp.Column):
+        col.set("table", None)                      # drop aliases such as e. or c.
+    if isinstance(node, exp.Column) and node.name == "is_country":
+        return "Countries only (no regions or income groups)"
+    if isinstance(node, exp.Not) and isinstance(node.this, exp.Is) and isinstance(node.this.expression, exp.Null):
+        return f"{node.this.this.sql(dialect='duckdb')} has a value"
+    return node.sql(dialect="duckdb")
+
+
+def _split(node: exp.Expression):
+    if isinstance(node, exp.And):
+        yield from _split(node.this)
+        yield from _split(node.expression)
+    else:
+        yield node
+
+
+def describe(sql: str) -> list[str]:
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return []
+    out = []
+    for where in tree.find_all(exp.Where):
+        out += [_text(c) for c in _split(where.this)]
+    for join in tree.find_all(exp.Join):            # a year or value can also be fixed in the ON clause
+        on = join.args.get("on")
+        if on is not None:
+            out += [_text(c) for c in _split(on) if c.find(exp.Literal)]
+    order = tree.args.get("order")
+    if order is not None:
+        for o in order.expressions:
+            out.append(f"Sorted by {_text(o.this)}, {'high to low' if o.args.get('desc') else 'low to high'}")
+    limit = tree.args.get("limit")
+    if limit is not None:
+        out.append(f"Show at most {limit.expression.sql()} rows")
+    return list(dict.fromkeys(out))
