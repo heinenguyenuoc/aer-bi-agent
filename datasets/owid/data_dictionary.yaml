@@ -68,7 +68,7 @@ tables:
       solar_twh: {type: DOUBLE, unit: TWh, description: "Electricity from solar"}
       wind_twh: {type: DOUBLE, unit: TWh, description: "Electricity from wind"}
       biofuel_twh: {type: DOUBLE, unit: TWh, description: "Electricity from bioenergy"}
-      other_renewables_twh: {type: DOUBLE, unit: TWh, description: "Electricity from other renewables (geothermal, wave, tidal)"}
+      other_renewables_twh: {type: DOUBLE, unit: TWh, description: "Electricity from other renewables (geothermal, wave, tidal), INCLUDING bioenergy: biofuel_twh is already counted here, never add the two together"}
       fossil_twh: {type: DOUBLE, unit: TWh, description: "Electricity from fossil fuels (coal + gas + oil)"}
       renewables_twh: {type: DOUBLE, unit: TWh, description: "Electricity from renewables (hydro, wind, solar, bioenergy, other)"}
       low_carbon_twh: {type: DOUBLE, unit: TWh, description: "Electricity from renewables plus nuclear"}
