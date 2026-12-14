@@ -190,13 +190,26 @@ if page == "Ask":
                 clicked = sample
     question = st.chat_input("Ask a question about electricity, energy mix, emissions...") or clicked
 
-    if question:
+    def show_question(q: str) -> None:
+        with st.chat_message("user", avatar="🙋"):
+            st.write(q)
+
+    def show_answer(res, key: str) -> None:
+        with st.chat_message("assistant", avatar="⛽"):
+            show_result(res, key)
+
+    for i, (q, res) in enumerate(st.session_state["history"]):      # oldest first, like a chat
+        show_question(q)
+        show_answer(res, str(i))
+
+    if question:                                                    # the new question goes underneath
         asked = st.session_state.get("asked", 0)
         if not is_admin() and asked >= MAX_PER_SESSION:
             st.warning(f"This demo allows {MAX_PER_SESSION} questions per session. Reload the page to start a new session.")
         elif not is_admin() and agent.log.count_today() >= MAX_PER_DAY:
             st.warning("The demo has reached today's question limit (to stay within the free API quota). Please come back tomorrow.")
         else:
+            show_question(question)
             loader = st.empty()
             ui.show_loader(loader)
             context = previous_turns(st.session_state["history"]) if remember else []
@@ -205,6 +218,7 @@ if page == "Ask":
             loader.empty()
             st.session_state["history"].append((question, result))
             st.session_state["asked"] = asked + 1
+            show_answer(result, str(len(st.session_state["history"]) - 1))
     if st.session_state["history"]:
         last = st.session_state["history"][-1][1]
         with filter_box.container():
@@ -213,11 +227,6 @@ if page == "Ask":
                 st.code("\n".join(describe(last.sql)) or "No filters: all rows", language=None, wrap_lines=True)
             else:
                 st.caption("No query was run for the latest question.")
-    for i, (q, res) in reversed(list(enumerate(st.session_state["history"]))):
-        with st.chat_message("user", avatar="🙋"):
-            st.write(q)
-        with st.chat_message("assistant", avatar="⛽"):
-            show_result(res, str(i))
 
 # ---------------------------------------------------------------- Admin
 else:
