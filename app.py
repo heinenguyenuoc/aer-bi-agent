@@ -157,7 +157,7 @@ def filter_choices() -> tuple[int, int, list[str]]:
 
 def clear_all() -> None:
     st.session_state["history"] = []
-    for key in ("f_years", "f_countries", "f_sources"):
+    for key in ("f_from", "f_to", "f_countries", "f_sources"):
         st.session_state.pop(key, None)
 
 
@@ -166,7 +166,11 @@ if page == "Ask" and cfg["dataset"] == "owid":
     lo, hi, names = filter_choices()
     with filter_panel:
         st.markdown("**Filters for your next question**")
-        years = st.slider("Years", lo, hi, (lo, hi), key="f_years")
+        left, right = st.columns(2)       # typed boxes: faster than dragging a slider over 59 years
+        year_from = left.number_input(f"From (min {lo})", min_value=lo, max_value=hi, value=lo, step=1, key="f_from")
+        year_to = right.number_input(f"To (max {hi})", min_value=lo, max_value=hi, value=hi, step=1, key="f_to")
+        years = (int(min(year_from, year_to)), int(max(year_from, year_to)))     # typed backwards still works
+        st.caption(f"Available data: {lo} to {hi}.")
         countries = st.multiselect("Countries or regions", names, key="f_countries", placeholder="All")
         sources = st.multiselect("Electricity sources", SOURCES, key="f_sources", placeholder="All")
         remember = st.checkbox("Remember previous question (for follow-ups)", value=True, key="f_remember")
