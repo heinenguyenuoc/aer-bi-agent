@@ -37,7 +37,12 @@ def describe(sql: str, max_rows: int = 1000) -> list[str]:
     order = tree.args.get("order")
     if order is not None:
         for o in order.expressions:
-            out.append(f"Sorted by {_text(o.this)}, {'high to low' if o.args.get('desc') else 'low to high'}")
+            key = o.this
+            if isinstance(key, exp.Literal) and not key.is_string and 0 < int(key.name) <= len(tree.selects):
+                name = tree.selects[int(key.name) - 1].alias_or_name        # ORDER BY 2 -> the column's name
+            else:
+                name = _text(key)
+            out.append(f"Sorted by {name}, {'high to low' if o.args.get('desc') else 'low to high'}")
     limit = tree.args.get("limit")
     if limit is not None and limit.expression.sql() != str(max_rows):   # the guard's own safety cap is not news
         out.append(f"Show at most {limit.expression.sql()} rows")

@@ -36,6 +36,7 @@ MAX_PER_SESSION = int(cfg.get("max_questions_per_session", 15))
 MAX_PER_DAY = int(cfg.get("max_queries_per_day", 200))
 
 UI = cfg["ui"]
+SAMPLE_ICONS = [("solar", "☀️"), ("carbon", "🌱"), ("renewables", "♻️"), ("emissions", "🏭"), ("mix", "🔌")]
 SAMPLES = UI["samples"]
 
 
@@ -126,6 +127,7 @@ def show_result(res, key: str) -> None:
     st.info("**How I read your question:** " + (" · ".join(used) if used else "no filters, all rows")
             + ". If that is not what you meant, ask again with the year or country spelled out.", icon="🔎")
     df = res.df
+    ui.show_highlight(df)
     chart = ui.pastel_chart(df)
     if chart is not None:
         st.altair_chart(chart, width="stretch")
@@ -142,6 +144,35 @@ def show_result(res, key: str) -> None:
     if c2.button("👎", key=f"down_{key}"):
         agent.log.set_feedback(res.log_id, -1)
         st.toast("Feedback saved: incorrect")
+
+
+MIX = [("coal", "Coal", "#BDB5AE"), ("gas", "Gas", "#F6BD8F"), ("oil", "Oil", "#DDA7A0"), ("nuclear", "Nuclear", "#AFC8F2"),
+       ("hydro", "Hydro", "#86CDB2"), ("wind", "Wind", "#A9DDE0"), ("solar", "Solar", "#F9D77E"),
+       ("other_renewables", "Other renewables", "#DCE9A8")]          # other_renewables already includes bioenergy
+
+
+@st.cache_data
+def world_snapshot() -> tuple[list[tuple[str, str]], str, list[tuple[str, float, str]]]:
+    """Headline figures and the electricity mix for the latest year, read from the database."""
+    con = db.connect(cfg["db_path"])
+    try:
+        cols = ", ".join(f"{k}_twh" for k, _, _ in MIX)
+        query = (f"SELECT year, generation_twh, low_carbon_share_pct, {cols} FROM fact_electricity_yearly "
+                 "WHERE country = 'World' ORDER BY year")
+        rows = {r[0]: r[1:] for r in con.execute(query).fetchall()}
+    finally:
+        con.close()
+    year = max(rows)
+    base = 2015
+    now, then = rows[year], rows[base]
+    keys = [k for k, _, _ in MIX]
+    value = lambda row, k: row[2 + keys.index(k)]
+    tiles = [(f"{now[0]:,.0f} TWh", f"world electricity generated in {year}"),
+             (f"{now[1]:.1f}%", f"from low-carbon sources in {year}"),
+             (f"{value(now, 'solar') / value(then, 'solar'):.1f}×", f"solar electricity, {base} to {year}"),
+             (f"{value(now, 'wind') / value(then, 'wind'):.1f}×", f"wind electricity, {base} to {year}")]
+    mix = [(label, 100 * value(now, k) / now[0], colour) for k, label, colour in MIX]
+    return tiles, f"Where the world's electricity came from in {year}", mix
 
 
 @st.cache_data
@@ -179,14 +210,20 @@ if page == "Ask" and cfg["dataset"] == "owid":
 
 # ---------------------------------------------------------------- Ask
 if page == "Ask":
-    ui.hero(UI["hero_prefix"], UI["hero_highlight"])
+    if cfg["dataset"] == "owid":
+        tiles, mix_title, mix = world_snapshot()
+        ui.hero(UI["hero_prefix"], UI["hero_highlight"], tiles)
+        ui.mix_bar(mix_title, mix)
+    else:
+        ui.hero(UI["hero_prefix"], UI["hero_highlight"], [])
     st.caption(f"Data coverage ({agent.coverage['label']}): {agent.coverage['min']} to {agent.coverage['max']} · "
                "English questions work best. Energy is in TWh unless stated.")
     st.session_state.setdefault("history", [])
     clicked = None
     for row in (SAMPLES[:3], SAMPLES[3:]):
         for col, sample in zip(st.columns(3), row):
-            if col.button(sample, width="stretch", key=f"sample_{sample}"):
+            icon = next((i for word, i in SAMPLE_ICONS if word in sample.lower()), "⚡")
+            if col.button(f"{icon}  {sample}", width="stretch", key=f"sample_{sample}"):
                 clicked = sample
     question = st.chat_input("Ask a question about electricity, energy mix, emissions...") or clicked
 
