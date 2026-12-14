@@ -7,7 +7,7 @@ database: DuckDB (SQL dialect duckdb)
 units:
   energy_and_electricity: "TWh = terawatt-hours per year (1 TWh = 1,000 GWh = 1,000,000 MWh)"
   per_capita: "kWh per person per year"
-  emissions: "ghg_emissions_mt = million tonnes of CO2-equivalent (Mt CO2e) per year"
+  emissions: "ghg_emissions_mt = million tonnes of CO2-equivalent (Mt CO2e) per year, from ELECTRICITY GENERATION only (lifecycle), not the whole economy"
   carbon_intensity: "gCO2 per kWh of electricity generated"
   shares: "percentages on a 0-100 scale"
   gdp: "international-$ (PPP, 2011 prices)"
@@ -28,7 +28,7 @@ tables:
 
   fact_energy_yearly:
     description: >
-      Primary energy, fuel production and consumption, and emissions. One row per country per year.
+      Primary energy, fuel production and consumption, and electricity-generation emissions. One row per country per year.
       Grain: (country, year). Primary energy figures use the substitution method.
     columns:
       country: {type: VARCHAR, description: "FK -> dim_country.country"}
@@ -47,7 +47,7 @@ tables:
       coal_consumption_twh: {type: DOUBLE, unit: TWh, description: "Coal consumption"}
       oil_consumption_twh: {type: DOUBLE, unit: TWh, description: "Oil consumption"}
       gas_consumption_twh: {type: DOUBLE, unit: TWh, description: "Natural gas consumption"}
-      ghg_emissions_mt: {type: DOUBLE, unit: "Mt CO2e", description: "Greenhouse gas emissions from energy (CO2-equivalent). Starts in 2000"}
+      ghg_emissions_mt: {type: DOUBLE, unit: "Mt CO2e", description: "Lifecycle greenhouse gas emissions from ELECTRICITY GENERATION only (CO2-equivalent), not total national emissions. Starts in 2000"}
 
   fact_electricity_yearly:
     description: >
@@ -84,7 +84,7 @@ relationships:
 
 metrics:
   source_share_of_electricity: "100.0 * <source>_twh / NULLIF(generation_twh, 0), e.g. hydro_twh. The *_share_pct columns already give fossil, renewables and low-carbon shares"
-  ghg_per_capita_tonnes: "ghg_emissions_mt * 1e6 / NULLIF(population, 0)   -- tonnes CO2e per person (join fact_energy_yearly only)"
+  electricity_ghg_per_capita_tonnes: "ghg_emissions_mt * 1e6 / NULLIF(population, 0)   -- tonnes CO2e per person from electricity only (join fact_energy_yearly only)"
   energy_mix_by_fuel: "oil_consumption_twh, gas_consumption_twh, coal_consumption_twh are the fossil fuels in fact_energy_yearly"
   growth_between_years: "100.0 * (value_end / NULLIF(value_start, 0) - 1), using two subqueries or a self-join on (country)"
   cagr: "100.0 * (POWER(value_end / value_start, 1.0 / (end_year - start_year)) - 1)"
@@ -96,6 +96,7 @@ rules:
   - "When filtering by a country, use its exact English name from dim_country (e.g. 'United States', not 'USA')."
   - "Aggregate to the needed grain BEFORE joining fact tables to each other; both fact tables have one row per (country, year)."
   - "NULL means 'not reported'. Add IS NOT NULL on the indicator when ranking, averaging or finding the latest year, so missing values do not win or lose."
+  - "Emissions cover electricity generation only. Always name the output column electricity_ghg_... . If the user asks for total, economy-wide, transport or oil-and-gas emissions, reply CANNOT_ANSWER."
   - "Only country-level data exists. There is no data for provinces, states or cities (e.g. Alberta): reply CANNOT_ANSWER."
   - "Round ratios, shares and per-capita results to 2 decimals when returning them."
   - "If the question cannot be answered from these tables, reply exactly: CANNOT_ANSWER: <short reason>"

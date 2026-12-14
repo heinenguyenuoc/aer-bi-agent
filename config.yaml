@@ -20,7 +20,7 @@ datasets:
         - "How has Canada's electricity mix changed since 2000?"
         - "Which countries have the lowest carbon intensity of electricity in 2022?"
         - "Compare renewables share of electricity: Canada, United States, Germany, since 2010"
-        - "Greenhouse gas emissions per person in 2021 for the 10 biggest oil producers"
+        - "Electricity emissions per person in 2021 for the 10 biggest oil producers"
   aer_synthetic:
     db_path: data/aer.duckdb
     dictionary_path: datasets/aer_synthetic/data_dictionary.yaml

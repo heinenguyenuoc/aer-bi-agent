@@ -25,8 +25,8 @@
   question: "Total world electricity generation in 2000 versus 2022"
   sql: "SELECT year, generation_twh FROM fact_electricity_yearly WHERE country = 'World' AND year IN (2000, 2022) ORDER BY year"
 - id: q09
-  question: "Greenhouse gas emissions per person in 2021 for the 5 largest oil producers"
-  sql: "SELECT e.country, e.ghg_emissions_mt * 1e6 / e.population FROM fact_energy_yearly e WHERE e.country IN (SELECT e2.country FROM fact_energy_yearly e2 JOIN dim_country c USING (country) WHERE e2.year = 2021 AND c.is_country AND e2.oil_production_twh IS NOT NULL ORDER BY e2.oil_production_twh DESC LIMIT 5) AND e.year = 2021"
+  question: "Electricity-sector emissions per person in 2021 for the 5 largest oil producers"
+  sql: "SELECT e.country, ROUND(e.ghg_emissions_mt * 1e6 / e.population, 2) AS electricity_ghg_t_per_person FROM fact_energy_yearly e WHERE e.country IN (SELECT e2.country FROM fact_energy_yearly e2 JOIN dim_country c USING (country) WHERE e2.year = 2021 AND c.is_country AND e2.oil_production_twh IS NOT NULL ORDER BY e2.oil_production_twh DESC LIMIT 5) AND e.year = 2021"
 - id: q10
   question: "Average share of coal in electricity across all countries in 2022"
   sql: "SELECT AVG(100.0 * e.coal_twh / NULLIF(e.generation_twh, 0)) FROM fact_electricity_yearly e JOIN dim_country c USING (country) WHERE e.year = 2022 AND c.is_country AND e.coal_twh IS NOT NULL AND e.generation_twh > 0"
@@ -61,7 +61,7 @@
   question: "Which countries had a population above 100 million in 2022?"
   sql: "SELECT e.country FROM fact_energy_yearly e JOIN dim_country c USING (country) WHERE e.year = 2022 AND c.is_country AND e.population > 100000000"
 - id: q21
-  question: "Latest year with greenhouse gas emissions data for Canada, and the value"
+  question: "Latest year with electricity emissions data for Canada, and the value"
   sql: "SELECT year, ghg_emissions_mt FROM fact_energy_yearly WHERE country = 'Canada' AND ghg_emissions_mt IS NOT NULL ORDER BY year DESC LIMIT 1"
 - id: q22
   question: "Average carbon intensity of electricity in 2022 by income group"
