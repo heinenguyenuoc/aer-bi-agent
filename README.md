@@ -39,6 +39,11 @@ No API key yet? Pick the `mock` provider (admin sidebar) to see the UI; it only 
 
 The default model names in `agent/llm.py` and free-tier quotas change often. Check the provider's pages and override with `LLM_MODEL` or the Model box in the admin sidebar.
 
+## Filters and follow-up questions
+- Pick years, countries or electricity sources in the sidebar before asking. They are sent with the question; a different year or country written in the question wins.
+- With "Remember previous question" on, the last 2 answered questions and their SQL are sent too, so "break it down by source" keeps the same country and year. "Clear filters and answers" starts a new topic.
+- Every answer shows how the question was read, taken from the SQL that actually ran.
+
 ## Safety (two layers)
 1. `agent/guard.py` (sqlglot): exactly one SELECT/CTE statement, only tables listed in the dictionary, table functions and file-reading functions (`read_csv`, ...) blocked, `LIMIT` added automatically.
 2. `agent/db.py`: DuckDB opened with `read_only=True` and `enable_external_access=False`, plus a timeout. Tested: even if the guard is bypassed, the database still refuses `CREATE`, `COPY` and `read_csv`.
