@@ -119,7 +119,7 @@ def show_result(res, key: str) -> None:
     st.caption(f"{len(res.df):,} rows · {res.latency_ms / 1000:.1f}s · {res.attempts} attempt(s) · "
                f"{res.prompt_tokens + res.completion_tokens:,} tokens")
     if res.used_context:
-        st.caption("Follow-up: the previous question was sent along as context.")
+        st.caption("Previous question was sent as context (used only if this one is a follow-up).")
     if res.used_filters:
         st.caption(f"Sidebar filters sent with this question: {res.used_filters}")
     used = describe(res.sql)

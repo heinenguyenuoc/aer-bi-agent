@@ -8,7 +8,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-PASTEL = ["#8ECAE6", "#F4A6A6", "#9BD8B5", "#F6C88F", "#B7A7E8", "#F2A7D0", "#A9D6E5"]
+PASTEL = ["#8ECAE6", "#F4A6A6", "#9BD8B5", "#F6C88F", "#B7A7E8", "#F2A7D0", "#A9D6E5", "#B9C4CF"]
 INK = "#2B3A4A"
 FONT_URL = "https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap"
 LOADER_PATH = pathlib.Path(__file__).parent / "assets" / "loader.json"
@@ -112,6 +112,23 @@ def style_df(df: pd.DataFrame):
 
 
 # ------------------------------------------------------------------ charts
+_SOURCES = {f"{x}_twh" for x in ("coal", "gas", "oil", "nuclear", "hydro", "wind", "solar", "biofuel", "other_renewables")}
+_TOTALS = {"generation_twh", "demand_twh", "fossil_twh", "renewables_twh", "low_carbon_twh"}
+
+
+def chart_columns(cols: list[str]) -> list[str]:
+    """Never put different units on one axis, and for a mix show the sources rather than the totals on top of them."""
+    cols = [str(c) for c in cols]
+    plain = [c for c in cols if not (c.endswith("_pct") or "share" in c)]
+    cols = plain or cols                                  # percentages are only charted when there is nothing else
+    twh = [c for c in cols if c.endswith("_twh")]
+    if len(twh) >= 2:
+        cols = twh
+    if len(_SOURCES & set(cols)) >= 2:
+        cols = [c for c in cols if c not in _TOTALS]
+    return cols
+
+
 def pastel_chart(df: pd.DataFrame):
     """Pastel Altair chart: area for time series, bars otherwise (horizontal when labels are long). None = not chartable."""
     if df.shape[1] < 2 or not (2 <= len(df) <= 200):
@@ -126,8 +143,11 @@ def pastel_chart(df: pd.DataFrame):
     ycols = [c for c in df.columns[1:] if pd.api.types.is_numeric_dtype(df[c]) and not pd.api.types.is_bool_dtype(df[c])]
     if not ycols:
         return None
-    lead = float(df[ycols[0]].abs().max() or 0)
-    ycols = [c for c in ycols if lead == 0 or 0.05 <= float(df[c].abs().max() or 0) / lead <= 20][:4]   # same-scale series only
+    ycols = chart_columns(ycols)
+    if not all(c.endswith(("_twh", "_pct")) for c in ycols):      # unknown units: keep only series of a similar scale
+        lead = float(df[ycols[0]].abs().max() or 0)
+        ycols = [c for c in ycols if lead == 0 or 0.05 <= float(df[c].abs().max() or 0) / lead <= 20]
+    ycols = ycols[:8]
     is_time = pd.api.types.is_datetime64_any_dtype(df[xcol])
     if not is_time and pd.api.types.is_numeric_dtype(df[xcol]) and not df[xcol].between(1900, 2100).all():
         return None   # numeric x that is not a year: a bar chart would be meaningless
@@ -146,8 +166,12 @@ def pastel_chart(df: pd.DataFrame):
            alt.Tooltip("value:Q", title="value", format=",.2f")]
     base = alt.Chart(long)
     if is_time:
-        chart = base.mark_area(line={"strokeWidth": 3}, point={"filled": True, "size": 60}, opacity=0.45,
-                               interpolate="monotone").encode(
+        if multi:       # overlapping areas hide each other: draw lines
+            mark = base.mark_line(strokeWidth=3, point={"filled": True, "size": 40}, interpolate="monotone")
+        else:
+            mark = base.mark_area(line={"strokeWidth": 3}, point={"filled": True, "size": 60}, opacity=0.45,
+                                  interpolate="monotone")
+        chart = mark.encode(
             x=alt.X("x:T", title=None, axis=alt.Axis(labelColor="#6B8299", grid=False, domain=False, ticks=False, format="%Y" if year_axis else None,
                                               tickCount="year" if year_axis else alt.Undefined)),
             y=alt.Y("value:Q", axis=value_axis, stack=None), color=color, tooltip=tip)
